@@ -1,0 +1,84 @@
+import discord
+from discord.ext import commands
+import json
+import csv
+import os
+from datetime import datetime
+
+# Bot の設定
+intents = discord.Intents.default()
+intents.message_content = True  # Message Content Intent をオン
+intents.guilds = True
+intents.members = True
+
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+# 保存先ファイル
+JSON_PATH = "logs/messages.json"
+CSV_PATH = "logs/messages.csv"
+
+
+# --- 初期準備：フォルダ作成 ---
+os.makedirs("logs", exist_ok=True)
+
+# JSON ファイルがなければ作成
+if not os.path.exists(JSON_PATH):
+    with open(JSON_PATH, "w", encoding="utf-8") as f:
+        json.dump([], f, ensure_ascii=False, indent=4)
+
+# CSV ファイルがなければヘッダー付きで作成
+if not os.path.exists(CSV_PATH):
+    with open(CSV_PATH, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["timestamp", "author", "channel", "message"])
+
+
+# --- メッセージを記録する関数 ---
+def save_to_json(data):
+    with open(JSON_PATH, "r", encoding="utf-8") as f:
+        logs = json.load(f)
+
+    logs.append(data)
+
+    with open(JSON_PATH, "w", encoding="utf-8") as f:
+        json.dump(logs, f, ensure_ascii=False, indent=4)
+
+
+def save_to_csv(data):
+    with open(CSV_PATH, "a", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            data["timestamp"],
+            data["author"],
+            data["channel"],
+            data["message"]
+        ])
+
+
+# --- メッセージを検知 ---
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
+
+    data = {
+        "timestamp": datetime.utcnow().isoformat(),
+        "author": str(message.author),
+        "channel": f"{message.guild.name} / #{message.channel.name}",
+        "message": message.content
+    }
+
+    save_to_json(data)
+    save_to_csv(data)
+
+    await bot.process_commands(message)
+
+
+# --- 起動 ---
+@bot.event
+async def on_ready():
+    print(f"ログ保存 Bot が起動しました：{bot.user}")
+
+
+# --- Bot トークンで開始 ---
+bot.run("YOUR_BOT_TOKEN")
